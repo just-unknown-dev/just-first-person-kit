@@ -1,0 +1,74 @@
+{
+  "author": {
+    "name": "Just Unknown",
+    "url": "https://justunknown.com"
+  },
+  "category": "kits",
+  "description": "A first-person character that sprints, crouches, slides, climbs onto ledges, vaults, climbs ladders and leans; a camera with head bob, landing dip, strafe tilt and FOV kick; hands drawn over the world through their own lens, with sway and inertia; the player's own legs and shadow; doors, pickups, things to carry and throw; fists and a hitscan pistol with aim down sights, recoil and reloads; health, stamina and fall damage. In 3-D: on Windows, macOS, Linux, Android and iOS (3-D does not run on the web).",
+  "editor": {
+    "editorOnlyLibraries": [
+      "editor.dart",
+      "src/editor/"
+    ],
+    "modules": [
+      {
+        "class": "FirstPersonModule",
+        "library": "package:just_first_person_kit/editor.dart",
+        "order": 16
+      }
+    ]
+  },
+  "id": "just_first_person_kit",
+  "kind": "kit",
+  "license": {
+    "file": "LICENSE",
+    "spdx": "BSD-3-Clause"
+  },
+  "name": "First Person Kit",
+  "previews": [],
+  "requires": {
+    "just_game_engine": "^2.1.0",
+    "just_game_engine_editor": "^0.2.0"
+  },
+  "runtime": {
+    "componentTypes": [
+      "Door3DComponent",
+      "FirstPersonBodyComponent",
+      "FirstPersonCameraComponent",
+      "FirstPersonCombatComponent",
+      "FirstPersonControllerComponent",
+      "FirstPersonInteractorComponent",
+      "FirstPersonViewmodelComponent",
+      "Grabbable3DComponent",
+      "Health3DComponent",
+      "HitReaction3DComponent",
+      "Interactable3DComponent",
+      "ItemPickup3DComponent",
+      "Ladder3DComponent",
+      "Surface3DComponent"
+    ],
+    "extensions": [
+      {
+        "const": "FirstPersonKit.extension",
+        "library": "package:just_first_person_kit/just_first_person_kit.dart",
+        "order": 30
+      }
+    ],
+    "setup": {
+      "file": "lib/game/first_person_game.dart",
+      "snippet": "// The kit's characters are 3-D: EngineConfig(services: [Graphics3D(),\n// Physics3D()]),\n// with Jolt built (pubspec: hooks: user_defines: just_jolt: build: true).\nFirstPersonKit.registerSystems(\n  engine.world,\n  input: engine.input,\n  camera: engine.camera.mainCamera,\n  setViewmodelFieldOfView: (fov) {\n    final g = engine.graphics3D;\n    if (g != null && g.isStarted) g.sceneRenderer.viewmodelFieldOfView = fov;\n  },\n);"
+    }
+  },
+  "schema": 1,
+  "stage": "beta",
+  "summary": "First-person 3-D gameplay: movement, hands, interaction, combat.",
+  "tags": [
+    "3d",
+    "first person",
+    "fps",
+    "character",
+    "camera",
+    "viewmodel"
+  ],
+  "version": "0.1.0-beta.1"
+}

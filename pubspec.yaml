@@ -1,0 +1,43 @@
+name: just_first_person_kit
+description: "First-person gameplay for just_game_engine in 3D: a character controller that sprints, crouches, slides, mantles, vaults, climbs ladders and leans; a camera with head bob, landing dip, strafe tilt and FOV kick; viewmodel hands with sway and inertia; looking at, using, grabbing and throwing things; doors; fists and a hitscan pistol with aim down sights, recoil and reloads; health, stamina and fall damage."
+version: 0.1.0-beta.1
+publish_to: none
+homepage: https://engine.justunknown.com/
+repository: https://github.com/just-unknown-dev/just-first-person-kit
+issue_tracker: https://github.com/just-unknown-dev/just-first-person-kit/issues
+
+environment:
+  sdk: ^3.12.2
+  # just_game_engine and just_editor_core need Flutter GPU as it is from
+  # 3.47.1.
+  flutter: ">=3.47.1"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # The engine, its 3-D physics (the character it moves, the rays it casts)
+  # and 3-D graphics (the hands' viewmodel layer and the body's pose).
+  just_game_engine: ^2.1.0
+  # Design-time only: `lib/editor.dart` and `lib/src/editor/`. The runtime
+  # library never imports them, so a release build never reaches the
+  # editor.
+  just_editor_core: ^0.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # The fake 3-D physics engine the unit tests run on.
+  just_physics_engine: ^2.1.0
+
+# The gameplay tests run on Jolt (test/kit/jolt_gameplay_test.dart). A build
+# hook reads only the root package's user-defines, so this builds Jolt for
+# the kit's own tests alone: a game sets the same block in its own pubspec
+# (just_store.json's setup says so).
+hooks:
+  user_defines:
+    just_jolt:
+      build: true
+
+flutter:
+  uses-material-design: true
