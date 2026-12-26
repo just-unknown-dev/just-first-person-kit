@@ -5,7 +5,8 @@ import 'package:just_game_engine/just_game_engine_3d.dart';
 /// A pose step for a held item, over whatever clip plays: parts held back
 /// along it ([back]: a slide on an empty magazine, a bolt on a jam) and
 /// turned out of it ([turned]: a bipod's legs). It also reads how the clip
-/// turns the view ([viewBone]) for the camera to follow.
+/// turns the view ([viewBone]) for the camera to follow, and where the
+/// item's [tip] is.
 ///
 /// Parts are bones named as in the model, their own axes the item's: +X
 /// right, +Y along the barrel. A name it lacks is skipped.
@@ -22,6 +23,20 @@ final class HeldItem3DModifier implements PoseModifier3D {
 
   /// How far each part is turned about its own right, radians.
   final Map<String, double> turned = {};
+
+  /// The bone the item is on ('' for none), and a point of it in that
+  /// bone's axes: its muzzle.
+  String bone = '';
+
+  /// See [bone].
+  (double, double, double) tip = (0, 0, 0);
+
+  /// Where the [tip] was when last drawn, in the world as the model's
+  /// entity is placed in it; [tipKnown] says whether it has been.
+  final Vector3 tipAt = Vector3.zero();
+
+  /// See [tipAt].
+  bool tipKnown = false;
 
   /// How the clip turns the view, radians: up, right, and rolled right.
   double viewPitch = 0, viewYaw = 0, viewRoll = 0;
@@ -62,6 +77,16 @@ final class HeldItem3DModifier implements PoseModifier3D {
         ..[node * 4 + 3] = math.cos(angle / 2);
       context.changed(node);
     });
+    final held = _nodes[bone];
+    tipKnown = held != null;
+    if (held != null) {
+      final m = context.modelSpace, at = held * 16;
+      final (x, y, z) = tip;
+      double inModel(int row) => m[at + row] * x + m[at + 4 + row] * y + m[at + 8 + row] * z + m[at + 12 + row];
+      final mx = inModel(0), my = inModel(1), mz = inModel(2), r = context.modelRoot.storage;
+      double world(int row) => r[row] * mx + r[4 + row] * my + r[8 + row] * mz + r[12 + row];
+      tipAt.setValues(world(0), world(1), world(2));
+    }
     final view = _nodes[viewBone];
     if (view == null) return;
     // From rest to now, about the model's axes: +X its left, +Y up, +Z

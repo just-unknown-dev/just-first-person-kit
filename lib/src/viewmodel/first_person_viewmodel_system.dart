@@ -140,7 +140,8 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
 
       final dead = player == null;
       model.visible = !dead;
-      setFieldOfView?.call(vm.fieldOfView + (vm.aimFieldOfView - vm.fieldOfView) * aim);
+      vm.lens = vm.fieldOfView + (vm.aimFieldOfView - vm.fieldOfView) * aim;
+      setFieldOfView?.call(vm.lens);
       if (combat != null && controller != null) {
         _animate(e, vm, controller, combat, interactor, dt);
       }
@@ -486,6 +487,10 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
     final item = vm.item;
     item.back.clear();
     item.turned.clear();
+    final (mx, my, mz) = weapon.muzzle;
+    item
+      ..bone = weapon.bone
+      ..tip = (mx, my + (combat.isSuppressed ? weapon.suppressorLength : 0), mz);
     // Its clips move these themselves while it is loaded or cleared.
     final handled = combat.doing == FirstPersonDoing.reload || combat.doing == FirstPersonDoing.clear;
     if (weapon.lockBone.isNotEmpty && !handled) {

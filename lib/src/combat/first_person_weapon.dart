@@ -53,8 +53,7 @@ final class FirstPersonWeapon {
     this.strikeDamage = 40,
     this.strikeRange = 1.45,
     this.bipodRecoil = 0.35,
-    this.muzzle = const (0.07, 0.08, 0.5),
-    this.aimMuzzle = const (0, 0.03, 0.5),
+    this.muzzle = const (0, 0.2, 0.05),
     this.suppressorLength = 0,
     this.bone = '',
     this.lockBone = '',
@@ -160,9 +159,10 @@ final class FirstPersonWeapon {
   /// How much of its recoil (and its stray) is left on its bipod.
   final double bipodRecoil;
 
-  /// Where its muzzle is from the eyes (x right, y down, z forward,
-  /// metres), held at the hip and aimed: where a game puts a flash.
-  final (double, double, double) muzzle, aimMuzzle;
+  /// Where its muzzle is on it, metres from [bone] in the bone's own axes:
+  /// right, along the barrel, up. `FirstPersonViewmodelComponent.muzzleInto`
+  /// gives it in the world, for a flash.
+  final (double, double, double) muzzle;
 
   /// How much further out its suppressor puts the muzzle, metres.
   final double suppressorLength;
@@ -272,8 +272,7 @@ final class FirstPersonWeapon {
     aimFov: 0.76,
     impulse: 6,
     strikeDamage: 26,
-    muzzle: (0.072, 0.082, 0.46),
-    aimMuzzle: (0, 0.022, 0.49),
+    muzzle: (0, 0.137, 0.06),
     bone: 'Pistol',
     lockBone: 'Pistol_Slide',
     lockBack: 0.032,
@@ -321,8 +320,7 @@ final class FirstPersonWeapon {
     aimFov: 0.66,
     impulse: 7,
     strikeDamage: 45,
-    muzzle: (0.088, 0.095, 0.72),
-    aimMuzzle: (0, 0.068, 0.69),
+    muzzle: (0, 0.5738, 0.0833),
     suppressorLength: 0.128,
     bone: 'Rifle',
     lockBone: 'Rifle_Bolt',
@@ -383,8 +381,7 @@ final class FirstPersonWeapon {
     aimFov: 0.8,
     impulse: 5,
     strikeDamage: 50,
-    muzzle: (0.095, 0.098, 0.75),
-    aimMuzzle: (0, 0.032, 0.72),
+    muzzle: (0, 0.585, 0.082),
     bone: 'Shotgun',
     lockBone: 'Shotgun_Bolt',
     lockBack: 0.052,

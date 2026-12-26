@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_game_engine/just_game_engine_3d.dart' show AnimationLayerPlayback;
 
+import '../camera/first_person_view.dart';
 import '../combat/first_person_act.dart';
 import 'held_item_3d_modifier.dart';
 import 'hide_bones_3d_modifier.dart';
@@ -79,6 +82,29 @@ class FirstPersonViewmodelComponent extends Component {
   /// The held item's parts held back or turned, and the clips' own camera
   /// moves.
   final HeldItem3DModifier item = HeldItem3DModifier();
+
+  /// The hands' lens now (vertical field of view, radians), from
+  /// [fieldOfView] to [aimFieldOfView].
+  double lens = 1;
+
+  /// Where the held gun's muzzle is seen, in the world of [camera], into
+  /// [out]: as last drawn, and brought sideways to where the world's own
+  /// lens shows the spot the hands' lens shows it at. Null when nothing
+  /// held has a muzzle, or it has not been drawn yet.
+  Vector3? muzzleInto(OutputCamera camera, Vector3 out) {
+    if (!item.tipKnown) return null;
+    final eye = FirstPersonView.eyeInto(camera, Vector3.zero());
+    final ahead = FirstPersonView.forwardInto(camera, Vector3.zero());
+    final right = FirstPersonView.rightInto(camera, Vector3.zero());
+    final down = ahead.cross(right);
+    final from = item.tipAt - eye;
+    final wider = math.tan(camera.lens.safeFieldOfView / 2) / math.tan(lens / 2);
+    return out
+      ..setFrom(eye)
+      ..addScaled(right, from.dot(right) * wider)
+      ..addScaled(down, from.dot(down) * wider)
+      ..addScaled(ahead, from.dot(ahead));
+  }
 
   /// What the left hand does by itself, over the rest.
   final AnimationLayerPlayback left = AnimationLayerPlayback('left hand')

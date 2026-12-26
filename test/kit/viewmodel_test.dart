@@ -161,6 +161,8 @@ void main() {
     final now = about(-1, 0, 0, 0.02)..multiply(rest);
     pose.rotations.setAll(8, [now.x, now.y, now.z, now.w]);
     final step = HeldItem3DModifier()
+      ..bone = 'Slide'
+      ..tip = (0, 0.1, 0)
       ..back['Slide'] = 0.03
       ..turned['Legs'] = -1.5
       ..back['Nothing'] = 1;
@@ -168,6 +170,10 @@ void main() {
     step.apply(context);
     expect(pose.translations[1], closeTo(0.07, 1e-6));
     expect(pose.rotations[4], closeTo(math.sin(-0.75), 1e-6));
+    // Held back 3 cm, its tip 10 cm along it.
+    expect(step.tipKnown, isTrue);
+    expect(step.tipAt.y, closeTo(0.17, 1e-6));
+    expect(step.tipAt.z, closeTo(0.05, 1e-6));
     expect(step.viewPitch, closeTo(0.02, 1e-4));
     expect(step.viewYaw, closeTo(0, 1e-6));
     expect(step.viewRoll, closeTo(0, 1e-6));
