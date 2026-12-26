@@ -6,6 +6,7 @@ import 'package:just_game_engine/just_game_engine.dart';
 import '../character/first_person_controller_component.dart';
 import '../character/first_person_events.dart';
 import 'first_person_camera_component.dart';
+import 'spring.dart';
 
 /// Turns [FirstPersonCameraComponent] cameras from the look actions and
 /// works out how the view moves with the player, once per rendered frame,
@@ -126,9 +127,10 @@ class FirstPersonLookSystem extends System implements PerFrame {
       eyes.pitch = (eyes.pitch - back).clamp(eyes.minPitch, eyes.maxPitch);
     }
     // The visual jolt: a stiff spring back to rest.
-    const stiffness = 320.0, damping = 26.0;
-    c.kickSpeed += (-stiffness * c.kickAngle - damping * c.kickSpeed) * dt;
-    c.kickAngle += c.kickSpeed * dt;
+    final (kick, kickSpeed) = Spring.step(c.kickAngle, c.kickSpeed, dt, stiffness: 320, damping: 26);
+    c
+      ..kickAngle = kick
+      ..kickSpeed = kickSpeed;
   }
 
   /// How the view moves with [controller]'s player this frame: [c]'s eye
@@ -169,9 +171,10 @@ class FirstPersonLookSystem extends System implements PerFrame {
     if (landed > 2.5) {
       c.dipSpeed += math.min(landed * 0.16, c.landingDip * 12);
     }
-    const stiffness = 170.0, damping = 22.0;
-    c.dipSpeed += (-stiffness * c.dip - damping * c.dipSpeed) * dt;
-    c.dip = (c.dip + c.dipSpeed * dt).clamp(-c.landingDip, c.landingDip);
+    final (dip, dipSpeed) = Spring.step(c.dip, c.dipSpeed, dt, stiffness: 170, damping: 22);
+    c
+      ..dip = dip.clamp(-c.landingDip, c.landingDip)
+      ..dipSpeed = dipSpeed;
 
     // The bob, in step with the feet; less while aiming.
     final speed = controller.planarSpeed;

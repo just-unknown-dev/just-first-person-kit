@@ -31,8 +31,11 @@ final class HeldItem3DModifier implements PoseModifier3D {
   /// See [bone].
   (double, double, double) tip = (0, 0, 0);
 
-  /// Where the [tip] was when last drawn, in the world as the model's
-  /// entity is placed in it; [tipKnown] says whether it has been.
+  /// The view the hands are placed for: where from, and its axes.
+  final Vector3 eye = Vector3.zero(), right = Vector3(1, 0, 0), down = Vector3(0, 1, 0), ahead = Vector3(0, 0, 1);
+
+  /// Where the [tip] was in that view when last drawn, metres from the
+  /// [eye] ([right], [down], [ahead]); [tipKnown] says whether it has been.
   final Vector3 tipAt = Vector3.zero();
 
   /// See [tipAt].
@@ -85,7 +88,9 @@ final class HeldItem3DModifier implements PoseModifier3D {
       double inModel(int row) => m[at + row] * x + m[at + 4 + row] * y + m[at + 8 + row] * z + m[at + 12 + row];
       final mx = inModel(0), my = inModel(1), mz = inModel(2), r = context.modelRoot.storage;
       double world(int row) => r[row] * mx + r[4 + row] * my + r[8 + row] * mz + r[12 + row];
-      tipAt.setValues(world(0), world(1), world(2));
+      final wx = world(0) - eye.x, wy = world(1) - eye.y, wz = world(2) - eye.z;
+      double to(Vector3 axis) => wx * axis.x + wy * axis.y + wz * axis.z;
+      tipAt.setValues(to(right), to(down), to(ahead));
     }
     final view = _nodes[viewBone];
     if (view == null) return;

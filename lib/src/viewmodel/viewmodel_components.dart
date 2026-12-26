@@ -88,22 +88,21 @@ class FirstPersonViewmodelComponent extends Component {
   double lens = 1;
 
   /// Where the held gun's muzzle is seen, in the world of [camera], into
-  /// [out]: as last drawn, and brought sideways to where the world's own
-  /// lens shows the spot the hands' lens shows it at. Null when nothing
-  /// held has a muzzle, or it has not been drawn yet.
+  /// [out]: in the view as last drawn, brought sideways to where the
+  /// world's own lens shows the spot the hands' lens shows it at. Null
+  /// when nothing held has a muzzle, or it has not been drawn yet.
   Vector3? muzzleInto(OutputCamera camera, Vector3 out) {
     if (!item.tipKnown) return null;
     final eye = FirstPersonView.eyeInto(camera, Vector3.zero());
     final ahead = FirstPersonView.forwardInto(camera, Vector3.zero());
     final right = FirstPersonView.rightInto(camera, Vector3.zero());
     final down = ahead.cross(right);
-    final from = item.tipAt - eye;
     final wider = math.tan(camera.lens.safeFieldOfView / 2) / math.tan(lens / 2);
     return out
       ..setFrom(eye)
-      ..addScaled(right, from.dot(right) * wider)
-      ..addScaled(down, from.dot(down) * wider)
-      ..addScaled(ahead, from.dot(ahead));
+      ..addScaled(right, item.tipAt.x * wider)
+      ..addScaled(down, item.tipAt.y * wider)
+      ..addScaled(ahead, item.tipAt.z);
   }
 
   /// What the left hand does by itself, over the rest.

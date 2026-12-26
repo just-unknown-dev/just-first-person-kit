@@ -105,6 +105,31 @@ void main() {
       expect(eyes.pitch, greaterThan(0), reason: 'not all of it');
     });
 
+    test('the jolt of a shot is the same at any frame rate, and settles on slow frames', () {
+      double after(double seconds, double dt) {
+        final eyes = FirstPersonComponent();
+        final c = FirstPersonCameraComponent()..kick(visual: 0.01);
+        for (var t = 0.0; t < seconds - 1e-9; t += dt) {
+          FirstPersonLookSystem.applyRecoil(eyes, c, dt);
+        }
+        return c.kickAngle;
+      }
+
+      expect(after(0.1, 0.1), closeTo(after(0.1, 0.01), 1e-9));
+      expect(after(0.1, 0.01), greaterThan(0.005));
+
+      // Ten shots a second at ten frames a second: jolted, never thrown.
+      final eyes = FirstPersonComponent();
+      final c = FirstPersonCameraComponent();
+      var most = 0.0;
+      for (var i = 0; i < 40; i++) {
+        c.kick(visual: 0.01);
+        FirstPersonLookSystem.applyRecoil(eyes, c, 0.1);
+        most = math.max(most, c.kickAngle.abs());
+      }
+      expect(most, lessThan(0.02));
+    });
+
     test('the bob drops the eyes as each foot lands and is off at 0', () {
       final eyes = FirstPersonComponent();
       final player = World().createEntity();

@@ -5,6 +5,7 @@ import 'package:just_game_engine/just_game_engine_3d.dart';
 
 import '../camera/first_person_camera_component.dart';
 import '../camera/first_person_view.dart';
+import '../camera/spring.dart';
 import '../character/first_person_controller_component.dart';
 import '../character/first_person_events.dart';
 import '../combat/first_person_act.dart';
@@ -137,6 +138,11 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
       _q.multiply(_turn);
       t.setRotation(_q);
       t.settlePrevious();
+      vm.item
+        ..eye.setFrom(_eye)
+        ..right.setFrom(_right)
+        ..down.setFrom(_down)
+        ..ahead.setFrom(_fwd);
 
       final dead = player == null;
       model.visible = !dead;
@@ -164,12 +170,13 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
     vm
       ..swayYawSpeed -= dyaw.clamp(-0.25, 0.25) * 9 * k
       ..swayPitchSpeed -= dpitch.clamp(-0.25, 0.25) * 9 * k;
-    const stiffness = 150.0, damping = 17.0;
+    final (y, ySpeed) = Spring.step(vm.swayYaw, vm.swayYawSpeed, dt, stiffness: 150, damping: 17);
+    final (p, pSpeed) = Spring.step(vm.swayPitch, vm.swayPitchSpeed, dt, stiffness: 150, damping: 17);
     vm
-      ..swayYawSpeed += (-stiffness * vm.swayYaw - damping * vm.swayYawSpeed) * dt
-      ..swayPitchSpeed += (-stiffness * vm.swayPitch - damping * vm.swayPitchSpeed) * dt
-      ..swayYaw = (vm.swayYaw + vm.swayYawSpeed * dt).clamp(-0.12, 0.12)
-      ..swayPitch = (vm.swayPitch + vm.swayPitchSpeed * dt).clamp(-0.1, 0.1);
+      ..swayYaw = y.clamp(-0.12, 0.12)
+      ..swayYawSpeed = ySpeed
+      ..swayPitch = p.clamp(-0.1, 0.1)
+      ..swayPitchSpeed = pSpeed;
   }
 
   void _inertia(
@@ -193,20 +200,41 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
     if (vm.leftFor > 0) wantY += 0.016 * k;
     final landed = _landed.remove(vm.player) ?? 0;
     if (landed > 2) vm.lagSpeed.y += math.min(landed * 0.05, 0.6) * k;
-    const stiffness = 90.0, damping = 14.0;
-    final l = vm.lag, s = vm.lagSpeed;
-    s
-      ..x += (stiffness * (wantX.clamp(-0.04, 0.04) - l.x) - damping * s.x) * dt
-      ..y += (stiffness * (wantY.clamp(-0.05, 0.05) - l.y) - damping * s.y) * dt
-      ..z += (stiffness * (wantZ.clamp(-0.03, 0.03) - l.z) - damping * s.z) * dt;
-    l.addScaled(s, dt);
+    _spring(
+      vm.lag,
+      vm.lagSpeed,
+      dt,
+      stiffness: 90,
+      damping: 14,
+      x: wantX.clamp(-0.04, 0.04),
+      y: wantY.clamp(-0.05, 0.05),
+      z: wantZ.clamp(-0.03, 0.03),
+    );
+  }
+
+  /// [at], moving at [speed], sprung to ([x], [y], [z]).
+  static void _spring(
+    Vector3 at,
+    Vector3 speed,
+    double dt, {
+    required double stiffness,
+    required double damping,
+    required double x,
+    required double y,
+    required double z,
+  }) {
+    final (ax, sx) = Spring.step(at.x, speed.x, dt, to: x, stiffness: stiffness, damping: damping);
+    final (ay, sy) = Spring.step(at.y, speed.y, dt, to: y, stiffness: stiffness, damping: damping);
+    final (az, sz) = Spring.step(at.z, speed.z, dt, to: z, stiffness: stiffness, damping: damping);
+    at.setValues(ax, ay, az);
+    speed.setValues(sx, sy, sz);
   }
 
   /// The hands' lean: kicked by a jump, a landing, a crouch, a stand and a
   /// stop, held into a strafe and while one hand holds the gun alone.
   void _lean(FirstPersonViewmodelComponent vm, FirstPersonControllerComponent c, double aim, double dt) {
     final k = vm.inertia * (1 - 0.8 * aim);
-    final s = vm.tiltSpeed, l = vm.tilt;
+    final s = vm.tiltSpeed;
     final low = c.stance != FirstPersonStance.standing;
     if (c.isJumping && !vm.wasJumping) {
       s
@@ -233,12 +261,7 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
       ..wasLow = low;
     final rollWant = (c.isGrounded ? c.strafe * 0.035 : 0.0) + (c.lean * 0.05) + (vm.leftFor > 0 ? 0.05 : 0.0);
     final pitchWant = c.isGrounded || c.isBusy ? 0.0 : -0.03;
-    const stiffness = 95.0, damping = 13.0;
-    s
-      ..x += (stiffness * (pitchWant * k - l.x) - damping * s.x) * dt
-      ..y += (-stiffness * l.y - damping * s.y) * dt
-      ..z += (stiffness * (rollWant * k - l.z) - damping * s.z) * dt;
-    l.addScaled(s, dt);
+    _spring(vm.tilt, s, dt, stiffness: 95, damping: 13, x: pitchWant * k, y: 0, z: rollWant * k);
   }
 
   /// Gives the camera the turns the hands' clips have in them.

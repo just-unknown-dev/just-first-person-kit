@@ -9,6 +9,7 @@
 - The free hand reaches out to what is used: pressed, pushed or taken (`FirstPersonUse`), over whatever the other hand holds; the thing gives after `FirstPersonInteractorComponent.touchTime` (0.24 s; 0 for at once, as before).
 - `FirstPersonViewmodelComponent`: a walk clip in step with the feet, a fidget after `fidgetAfter` seconds at rest, springs for jumping, crouching, stopping and strafing, parts of the gun held back on an empty magazine (`HeldItem3DModifier`), and the clips' own turns of the view (`cameraMotion`, off with the head bob).
 - `FirstPersonWeapon.muzzle` and `FirstPersonViewmodelComponent.muzzleInto`: where the muzzle is seen in the world, with the hands' lens and the gun's recoil, for a flash.
+- The view's kick, the landing's dip and the hands' sway are the same at any frame rate. Below about 17 frames a second a shot's kick used to swing further instead of settling, and automatic fire threw the view about.
 - Prefabs: rifle, shotgun, grenades, syringe, explosive barrel.
 - The new actions, read only where a game's controls have them: `strike`, `grenade`, `heal`, `fireMode`, `attach`, `steady`, `checkRounds`, `inspect`, `slot4`.
 
