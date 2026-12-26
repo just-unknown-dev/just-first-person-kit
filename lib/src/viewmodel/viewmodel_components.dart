@@ -1,5 +1,8 @@
 import 'package:just_game_engine/just_game_engine.dart';
+import 'package:just_game_engine/just_game_engine_3d.dart' show AnimationLayerPlayback;
 
+import '../combat/first_person_act.dart';
+import 'held_item_3d_modifier.dart';
 import 'hide_bones_3d_modifier.dart';
 
 /// First-person hands: on an entity with a `ModelComponent` (drawn in the
@@ -9,7 +12,9 @@ import 'hide_bones_3d_modifier.dart';
 /// camera, lagging its turns a little (sway), its moves (inertia), bobbing
 /// with the feet, tucked in near walls, drawn through their own lens
 /// ([fieldOfView]); their clips follow what the player does — fists or a
-/// gun, firing, reloading, carrying, climbing, sprinting.
+/// gun, firing, reloading, carrying, climbing, walking in step, sprinting.
+/// The left hand alone does what needs one hand (a switch, a door, a
+/// grenade), over whatever the right one holds, on a layer of its own.
 class FirstPersonViewmodelComponent extends Component {
   /// Hands for [player].
   FirstPersonViewmodelComponent({
@@ -20,6 +25,8 @@ class FirstPersonViewmodelComponent extends Component {
     this.inertia = 1,
     this.bob = 1,
     this.tuck = 1,
+    this.cameraMotion = 1,
+    this.fidgetAfter = 14,
     this.carryClip = 'carry',
     this.carryStartClip = 'carry_start',
     this.throwClip = 'throw',
@@ -50,6 +57,15 @@ class FirstPersonViewmodelComponent extends Component {
   /// How much they draw in when a wall is close.
   double tuck;
 
+  /// How much the view turns with what the hands do, as their clips have
+  /// it: 0 not at all, 1 as made. A camera whose head bob is off keeps
+  /// still for them too.
+  double cameraMotion;
+
+  /// Seconds at rest before the hands fidget (`FirstPersonWeapon.fidget`);
+  /// 0 for never.
+  double fidgetAfter;
+
   /// Clips: carrying something, picking it up, throwing it, using
   /// something, climbing onto a ledge, on a ladder. The held weapon names
   /// the rest (`FirstPersonWeapon`).
@@ -59,6 +75,18 @@ class FirstPersonViewmodelComponent extends Component {
 
   /// Bones hidden on the hands' model (an item put away).
   final HideBones3DModifier hide = HideBones3DModifier();
+
+  /// The held item's parts held back or turned, and the clips' own camera
+  /// moves.
+  final HeldItem3DModifier item = HeldItem3DModifier();
+
+  /// What the left hand does by itself, over the rest.
+  final AnimationLayerPlayback left = AnimationLayerPlayback('left hand')
+    ..bones = const ['Shoulder.L', 'View']
+    ..weight = 1;
+
+  /// Seconds the left hand's clip goes on, or 0 for none.
+  double leftFor = 0;
 
   /// The view's yaw and pitch last frame.
   double? lastYaw, lastPitch;
@@ -72,6 +100,20 @@ class FirstPersonViewmodelComponent extends Component {
   /// See [lag].
   final Vector3 lagSpeed = Vector3.zero();
 
+  /// The hands' own lean (x pitch, y yaw, z roll, radians) and its speed:
+  /// how they take a jump, a landing, a crouch, a stop, a strafe.
+  final Vector3 tilt = Vector3.zero();
+
+  /// See [tilt].
+  final Vector3 tiltSpeed = Vector3.zero();
+
+  /// How the player moved last frame: jumping, low (crouched or sliding),
+  /// and how fast.
+  bool wasJumping = false, wasLow = false;
+
+  /// See [wasJumping].
+  double lastSpeed = 0;
+
   /// How far they are tucked in, 0–1.
   double tucked = 0;
 
@@ -81,15 +123,27 @@ class FirstPersonViewmodelComponent extends Component {
   /// The clip it last chose, and whether it plays once.
   String clip = '';
 
-  /// The counters last seen: shots, uses, throws (a change restarts a
+  /// The counters last seen: shots, uses, throws, acts (a change restarts a
   /// clip).
-  int shotsSeen = 0, usesSeen = 0, throwsSeen = 0;
+  int shotsSeen = 0, usesSeen = 0, throwsSeen = 0, actsSeen = 0;
+
+  /// The act whose clip plays, or null.
+  FirstPersonAct? act;
 
   /// A clip playing to its end before the hands choose again, or ''.
   String oneShot = '';
 
   /// Seconds the one-shot has played.
   double oneShotTime = 0;
+
+  /// What the one-shot gives way to: aiming, running, walking.
+  bool yieldsToAim = false, yieldsToRun = false, yieldsToWalk = false;
+
+  /// The player's steps last frame, and how many a second it takes.
+  double stepSeen = 0, stepRate = 0;
+
+  /// Seconds the hands have been at rest.
+  double restedFor = 0;
 
   /// Whether it carried something last frame.
   bool wasCarrying = false;

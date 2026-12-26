@@ -4,7 +4,7 @@
     "url": "https://justunknown.com"
   },
   "category": "kits",
-  "description": "A first-person character that sprints, crouches, slides, climbs onto ledges, vaults, climbs ladders and leans; a camera with head bob, landing dip, strafe tilt and FOV kick; hands drawn over the world through their own lens, with sway and inertia; the player's own legs and shadow; doors, pickups, things to carry and throw; fists and a hitscan pistol with aim down sights, recoil and reloads; health, stamina and fall damage. In 3-D: on Windows, macOS, Linux, Android and iOS (3-D does not run on the web).",
+  "description": "A first-person character that sprints, crouches, slides, climbs onto ledges, vaults, climbs ladders and leans; a camera with head bob, landing dip, strafe tilt and FOV kick; hands drawn over the world through their own lens, with sway and inertia; the player's own legs and shadow; doors, pickups, things to carry and throw; fists, a pistol, a rifle and a shotgun with aim down sights, recoil, reloads (tactical, from empty, shell by shell), jams and blows; a suppressor, a bipod, grenades and healing syringes; health, stamina and fall damage. In 3-D: on Windows, macOS, Linux, Android and iOS and in a browser with WebGL 2.",
   "editor": {
     "editorOnlyLibraries": [
       "editor.dart",
@@ -40,6 +40,7 @@
       "FirstPersonInteractorComponent",
       "FirstPersonViewmodelComponent",
       "Grabbable3DComponent",
+      "Grenade3DComponent",
       "Health3DComponent",
       "HitReaction3DComponent",
       "Interactable3DComponent",

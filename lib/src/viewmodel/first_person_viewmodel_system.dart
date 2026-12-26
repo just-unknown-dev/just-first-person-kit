@@ -7,6 +7,7 @@ import '../camera/first_person_camera_component.dart';
 import '../camera/first_person_view.dart';
 import '../character/first_person_controller_component.dart';
 import '../character/first_person_events.dart';
+import '../combat/first_person_act.dart';
 import '../combat/first_person_combat_component.dart';
 import '../combat/first_person_weapon.dart';
 import '../interaction/interaction_components.dart';
@@ -21,7 +22,9 @@ import 'viewmodel_components.dart';
 /// half a turn more (their model faces its file's +Z), then lag: a spring
 /// behind the view's turns (sway), one behind the body's moves and its
 /// landings (inertia); they bob in step with the feet, and draw in near a
-/// wall. Aimed down sights, most of that stops. Their lens
+/// wall. They take jumps, landings, crouches and stops with a lean of their
+/// own. Aimed down sights, most of that stops. What their clips have the
+/// view do goes to the player's camera. Their lens
 /// ([FirstPersonViewmodelComponent.fieldOfView], narrower aimed) is given
 /// to [setFieldOfView] — the engine's `Graphics3DSceneRenderer` — every
 /// frame.
@@ -96,6 +99,7 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
       if (dt > 0) {
         _sway(vm, aim, dt);
         _inertia(vm, character, controller, aim, dt);
+        if (controller != null) _lean(vm, controller, aim, dt);
         _tuck(vm, player, dt);
       }
       // Bob, in step with the feet.
@@ -108,7 +112,9 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
       final weightWant = moving ? (controller.planarSpeed / controller.walkSpeed).clamp(0.0, 1.6) : 0.0;
       vm.bobWeight += (weightWant - vm.bobWeight) * CameraStage.damp(0.15, dt);
       final s = controller?.stepPhase ?? 0;
-      final bob = vm.bob * vm.bobWeight * (1 - 0.85 * aim);
+      // A clip that walks has most of it already.
+      final walks = combat != null && vm.clip.isNotEmpty && vm.clip == combat.weapon.walk;
+      final bob = vm.bob * vm.bobWeight * (1 - 0.85 * aim) * (walks ? 0.35 : 1);
       final bx = 0.011 * bob * math.sin(math.pi * s);
       final by = 0.007 * bob * (0.5 + 0.5 * math.cos(2 * math.pi * s));
 
@@ -125,7 +131,7 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
         ..addScaled(_fwd, _local.z);
       // Turned as the view, lagging, then half a turn (their file's +Z).
       _q.setFrom(_view);
-      _turn.setEuler(vm.swayPitch - vm.tucked * 0.35, vm.swayYaw, vm.swayYaw * 0.6);
+      _turn.setEuler(vm.swayPitch - vm.tucked * 0.35 + vm.tilt.x, vm.swayYaw + vm.tilt.y, vm.swayYaw * 0.6 + vm.tilt.z);
       _q.multiply(_turn);
       _turn.setAxisAngle(0, 1, 0, math.pi);
       _q.multiply(_turn);
@@ -138,6 +144,7 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
       if (combat != null && controller != null) {
         _animate(e, vm, controller, combat, interactor, dt);
       }
+      _turnView(vm);
     }
   }
 
@@ -181,6 +188,8 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
       wantY = -v.y * 0.0035 * k;
     }
     if (controller != null && controller.isSprinting) wantY += 0.012 * k;
+    // Held in one hand, it sinks a little.
+    if (vm.leftFor > 0) wantY += 0.016 * k;
     final landed = _landed.remove(vm.player) ?? 0;
     if (landed > 2) vm.lagSpeed.y += math.min(landed * 0.05, 0.6) * k;
     const stiffness = 90.0, damping = 14.0;
@@ -190,6 +199,58 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
       ..y += (stiffness * (wantY.clamp(-0.05, 0.05) - l.y) - damping * s.y) * dt
       ..z += (stiffness * (wantZ.clamp(-0.03, 0.03) - l.z) - damping * s.z) * dt;
     l.addScaled(s, dt);
+  }
+
+  /// The hands' lean: kicked by a jump, a landing, a crouch, a stand and a
+  /// stop, held into a strafe and while one hand holds the gun alone.
+  void _lean(FirstPersonViewmodelComponent vm, FirstPersonControllerComponent c, double aim, double dt) {
+    final k = vm.inertia * (1 - 0.8 * aim);
+    final s = vm.tiltSpeed, l = vm.tilt;
+    final low = c.stance != FirstPersonStance.standing;
+    if (c.isJumping && !vm.wasJumping) {
+      s
+        ..x += 1.1 * k
+        ..z -= 0.5 * k;
+      vm.lagSpeed.y += 0.22 * k;
+    }
+    if (low != vm.wasLow) {
+      s
+        ..x += (low ? -0.8 : 0.7) * k
+        ..z += (low ? -1.1 : 0.8) * k;
+      vm.lagSpeed.y += (low ? -0.18 : 0.2) * k;
+    }
+    if (c.isGrounded && vm.lastSpeed > 3 && c.planarSpeed < 1) {
+      // A dead stop: they swing on.
+      s.x += 0.55 * k;
+      vm.lagSpeed.z += 0.22 * k;
+      vm.lastSpeed = 0;
+    } else {
+      vm.lastSpeed += (c.planarSpeed - vm.lastSpeed) * CameraStage.damp(0.1, dt);
+    }
+    vm
+      ..wasJumping = c.isJumping
+      ..wasLow = low;
+    final rollWant = (c.isGrounded ? c.strafe * 0.035 : 0.0) + (c.lean * 0.05) + (vm.leftFor > 0 ? 0.05 : 0.0);
+    final pitchWant = c.isGrounded || c.isBusy ? 0.0 : -0.03;
+    const stiffness = 95.0, damping = 13.0;
+    s
+      ..x += (stiffness * (pitchWant * k - l.x) - damping * s.x) * dt
+      ..y += (-stiffness * l.y - damping * s.y) * dt
+      ..z += (stiffness * (rollWant * k - l.z) - damping * s.z) * dt;
+    l.addScaled(s, dt);
+  }
+
+  /// Gives the camera the turns the hands' clips have in them.
+  void _turnView(FirstPersonViewmodelComponent vm) {
+    for (final e in world.query(const [FirstPersonCameraComponent])) {
+      final c = e.getComponent<FirstPersonCameraComponent>()!;
+      if (c.player != vm.player) continue;
+      final k = vm.cameraMotion * c.headBob.clamp(0.0, 1.0);
+      c
+        ..clipPitch = vm.item.viewPitch * k
+        ..clipYaw = vm.item.viewYaw * k
+        ..clipRoll = vm.item.viewRoll * k;
+    }
   }
 
   void _tuck(FirstPersonViewmodelComponent vm, Entity? player, double dt) {
@@ -215,20 +276,21 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
     final player = e.getComponent<AnimationPlayerComponent>()!;
     final weapon = combat.weapon;
     final carrying = interactor?.holding != null;
-    // What the hands hold shows; the rest is put away.
-    final show = carrying || controller.isBusy ? '' : weapon.bone;
-    vm.hide.hidden
-      ..clear()
-      ..addAll({for (final w in FirstPersonWeapons.all.values) if (w.bone.isNotEmpty && w.bone != show) w.bone});
-    final stack = player.modifiers ??= PoseModifierStack3D();
-    if (!stack.modifiers.contains(vm.hide)) stack.modifiers.add(vm.hide);
+    _parts(vm, player, combat, away: carrying || controller.isBusy);
 
     // A one-shot plays to its end unless something more pressing starts.
     if (vm.oneShot.isNotEmpty) {
-      vm.oneShotTime += dt;
+      vm.oneShotTime += dt * player.playingSpeed.abs();
       if (player.duration > 0 && vm.oneShotTime >= player.duration - 0.02) vm.oneShot = '';
     }
-    void once(String clip, {double speed = 1, double fade = 0.08}) {
+    void once(
+      String clip, {
+      double speed = 1,
+      double fade = 0.08,
+      bool aim = false,
+      bool run = false,
+      bool walk = false,
+    }) {
       if (clip.isEmpty) return;
       player
         ..play(clip, restart: true, fade: fade)
@@ -236,22 +298,31 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
         ..playingSpeed = speed;
       vm
         ..clip = clip
+        ..act = null
         ..oneShot = clip
-        ..oneShotTime = 0;
+        ..oneShotTime = 0
+        ..yieldsToAim = aim
+        ..yieldsToRun = run
+        ..yieldsToWalk = walk
+        ..restedFor = 0;
     }
 
-    void loop(String clip, {double speed = 1, double fade = 0.18}) {
+    void loop(String clip, {double speed = 1, double fade = 0.18, double startAt = 0}) {
       if (clip.isEmpty) return;
       if (vm.clip != clip || vm.oneShot.isNotEmpty) {
         player
           ..play(clip, fade: fade)
-          ..playingLoop = true;
+          ..playingLoop = true
+          ..startAt = startAt;
         vm
           ..clip = clip
+          ..act = null
           ..oneShot = '';
       }
       player.playingSpeed = speed;
     }
+
+    _leftHand(vm, player, dt);
 
     // Events first: a shot, a blow, a use, a throw.
     final uses = interactor?.uses ?? 0, throws = interactor?.throws ?? 0;
@@ -261,7 +332,8 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
         once(weapon.fire[combat.hand % weapon.fire.length], speed: 1.1, fade: 0.05);
       } else {
         final aimed = combat.aim > 0.5 && weapon.aimFire.isNotEmpty;
-        once(aimed ? weapon.aimFire : (weapon.fire.isEmpty ? '' : weapon.fire.first), fade: 0.03);
+        // Back to the eye, or down from it, without waiting for the end.
+        once(aimed ? weapon.aimFire : (weapon.fire.isEmpty ? '' : weapon.fire.first), fade: 0.03, aim: !aimed, run: true);
       }
       return;
     }
@@ -272,9 +344,21 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
     }
     if (uses != vm.usesSeen) {
       vm.usesSeen = uses;
-      if (!carrying) {
-        once(vm.useClip);
-        return;
+      final kind = interactor?.useKind ?? FirstPersonUse.press;
+      final grabbing = kind == FirstPersonUse.take && carrying;
+      if (!grabbing && combat.doing == FirstPersonDoing.nothing) {
+        if (weapon.bone.isEmpty && kind == FirstPersonUse.press) {
+          once(vm.useClip, run: true);
+          return;
+        }
+        final act = switch (kind) {
+          FirstPersonUse.press => FirstPersonWeapons.press,
+          FirstPersonUse.push => FirstPersonWeapons.push,
+          FirstPersonUse.take => FirstPersonWeapons.grab,
+        };
+        // As fast as its touch comes when the thing gives.
+        final touch = interactor?.touchTime ?? 0;
+        _startLeft(vm, player, act.clip, act.length, touch > 0 ? (act.at / touch).clamp(0.5, 2.5) : 1.5);
       }
     }
     if (carrying && !vm.wasCarrying) {
@@ -297,30 +381,156 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
       case FirstPersonMove.free:
         break;
     }
-    switch (combat.state) {
-      case FirstPersonCombatState.holstering:
-        if (vm.clip != weapon.holster) once(weapon.holster);
-        return;
-      case FirstPersonCombatState.drawing:
-        if (vm.clip != weapon.draw) once(weapon.draw);
-        return;
-      case FirstPersonCombatState.reloading:
-        if (vm.clip != weapon.reload) {
-          once(weapon.reload, speed: 1.6 / math.max(weapon.reloadTime, 0.1));
+    // What the arsenal is at: each act has its clip.
+    final act = combat.act;
+    if (combat.acts != vm.actsSeen) {
+      vm.actsSeen = combat.acts;
+      if (act != null) {
+        if (act.left) {
+          _startLeft(vm, player, act.clip, act.length, act.speed);
+        } else {
+          final out = combat.doing == FirstPersonDoing.draw;
+          once(act.clip, speed: act.speed, fade: out ? 0 : (combat.doing == FirstPersonDoing.loadShell ? 0.04 : 0.1));
+          vm.act = act;
+          return;
         }
-        return;
-      case FirstPersonCombatState.ready:
-        break;
+      }
     }
-    if (vm.oneShot.isNotEmpty) return;
+    if (vm.act != null && !identical(vm.act, act)) {
+      // Done, or broken off: broken off, its clip goes at once.
+      final brokenOff = vm.oneShotTime < (vm.act!.free * vm.act!.speed) - 0.05;
+      vm
+        ..act = null
+        ..yieldsToAim = true
+        ..yieldsToRun = true;
+      if (brokenOff) vm.oneShot = '';
+    }
+
+    final aiming = combat.aim > 0.5 && weapon.canAim;
+    final running = controller.isSprinting && weapon.sprint.isNotEmpty;
+    final walking =
+        weapon.walk.isNotEmpty &&
+        controller.isGrounded &&
+        controller.stance != FirstPersonStance.sliding &&
+        controller.planarSpeed > (vm.clip == weapon.walk ? 0.35 : 0.7);
+    if (vm.oneShot.isNotEmpty) {
+      final gives =
+          (vm.yieldsToAim && combat.aim > 0.1 && combat.aimLatched) ||
+          (vm.yieldsToRun && running) ||
+          (vm.yieldsToWalk && walking);
+      if (!gives) return;
+    }
     if (carrying) {
       loop(vm.carryClip);
-    } else if (combat.aim > 0.5 && weapon.canAim) {
+    } else if (aiming || (vm.oneShot.isNotEmpty && vm.yieldsToAim && combat.aimLatched && weapon.canAim)) {
       loop(weapon.aim, fade: 0.12);
-    } else if (controller.isSprinting && weapon.sprint.isNotEmpty) {
+    } else if (running) {
       loop(weapon.sprint, speed: controller.planarSpeed / math.max(controller.sprintSpeed, 0.1));
+    } else if (walking) {
+      _walk(vm, player, controller, weapon, loop, dt);
     } else {
-      loop(weapon.idle);
+      loop(weapon.idle, fade: 0.25);
+      vm.restedFor += dt;
+      final still = combat.aim <= 0 && vm.leftFor <= 0 && !combat.steadied;
+      if (!still) vm.restedFor = 0;
+      if (vm.fidgetAfter > 0 && vm.restedFor > vm.fidgetAfter && weapon.fidget.isNotEmpty) {
+        once(weapon.fidget, fade: 0.2, aim: true, run: true, walk: true);
+      }
+      return;
+    }
+    vm.restedFor = 0;
+  }
+
+  /// Walking, in step with the feet: a loop is two steps, the hands lowest
+  /// as each foot lands (a quarter and three quarters through).
+  void _walk(
+    FirstPersonViewmodelComponent vm,
+    AnimationPlayerComponent player,
+    FirstPersonControllerComponent controller,
+    FirstPersonWeapon weapon,
+    void Function(String clip, {double speed, double fade, double startAt}) loop,
+    double dt,
+  ) {
+    final want = (controller.stepPhase / 2 + 0.25) % 1;
+    if (vm.clip != weapon.walk || player.duration <= 0) {
+      vm.stepSeen = controller.stepPhase;
+      loop(weapon.walk, fade: 0.25, startAt: want);
+      return;
+    }
+    if (dt <= 0) return;
+    final rate = (controller.stepPhase - vm.stepSeen) / dt;
+    vm
+      ..stepSeen = controller.stepPhase
+      ..stepRate += (rate.clamp(0.0, 8.0) - vm.stepRate) * CameraStage.damp(0.08, dt);
+    var off = want - player.time / player.duration;
+    off -= off.roundToDouble();
+    loop(weapon.walk, speed: math.max(0, player.duration * (vm.stepRate / 2 + off * 4)));
+  }
+
+  /// Which items and parts show, and which are held back or turned.
+  void _parts(
+    FirstPersonViewmodelComponent vm,
+    AnimationPlayerComponent player,
+    FirstPersonCombatComponent combat, {
+    required bool away,
+  }) {
+    final weapon = combat.weapon;
+    final show = away ? '' : weapon.bone;
+    final hidden = vm.hide.hidden..clear();
+    for (final w in FirstPersonWeapons.all.values) {
+      if (w.bone.isNotEmpty && w.bone != show) hidden.add(w.bone);
+    }
+    if (weapon.suppressorBone.isNotEmpty && !combat.isSuppressed && combat.doing != FirstPersonDoing.attach) {
+      hidden.add(weapon.suppressorBone);
+    }
+    final item = vm.item;
+    item.back.clear();
+    item.turned.clear();
+    // Its clips move these themselves while it is loaded or cleared.
+    final handled = combat.doing == FirstPersonDoing.reload || combat.doing == FirstPersonDoing.clear;
+    if (weapon.lockBone.isNotEmpty && !handled) {
+      if (combat.isJammed) {
+        item.back[weapon.lockBone] = 0.008;
+      } else if (combat.isEmpty) {
+        item.back[weapon.lockBone] = weapon.lockBack;
+      }
+    }
+    if (weapon.bipodBone.isNotEmpty && combat.steadied && vm.clip != weapon.bipodDown?.clip && vm.clip != weapon.bipodUp?.clip) {
+      item.turned[weapon.bipodBone] = FirstPersonWeapon.bipodAngle;
+    }
+    final stack = player.modifiers ??= PoseModifierStack3D();
+    if (!stack.modifiers.contains(item)) stack.modifiers.insert(0, item);
+    if (!stack.modifiers.contains(vm.hide)) stack.modifiers.add(vm.hide);
+  }
+
+  /// Starts [clip] on the left hand alone, over what the rest plays.
+  void _startLeft(FirstPersonViewmodelComponent vm, AnimationPlayerComponent player, String clip, double length, double speed) {
+    final layer = vm.left;
+    layer
+      ..presenceSeconds = 0.09
+      ..presenceTarget = 1;
+    layer.player
+      ..play(clip, restart: true, fade: layer.presence > 0 ? 0.08 : 0)
+      ..playingLoop = false
+      ..playingSpeed = speed;
+    vm
+      ..leftFor = length / speed
+      ..restedFor = 0;
+    if (!player.layers.contains(layer)) player.layers.add(layer);
+  }
+
+  void _leftHand(FirstPersonViewmodelComponent vm, AnimationPlayerComponent player, double dt) {
+    final layer = vm.left;
+    if (vm.leftFor > 0) {
+      vm.leftFor = math.max(0, vm.leftFor - dt);
+      // Back on the gun as the clip ends.
+      if (vm.leftFor < 0.16) {
+        layer
+          ..presenceSeconds = 0.18
+          ..presenceTarget = 0;
+      }
+    } else if (layer.presence <= 0 && player.layers.contains(layer)) {
+      player.layers.remove(layer);
     }
   }
 }

@@ -33,14 +33,19 @@ void main() {
       expect(roundTrip(FirstPersonCameraComponent(headBob: 0, invertY: true)).headBob, 0);
       expect(roundTrip(FirstPersonViewmodelComponent(fieldOfView: 0.9)).fieldOfView, 0.9);
       expect(roundTrip(FirstPersonBodyComponent(hidden: ['Head'])).hidden, ['Head']);
-      final combat = roundTrip(FirstPersonCombatComponent(items: ['fists', 'pistol'], reserve: 7));
+      final combat = roundTrip(
+        FirstPersonCombatComponent(items: ['fists', 'pistol'], reserve: 7, grenades: 3, grenadeModel: 'g.glb', strikeAction: 'bash'),
+      );
+      expect((combat.grenades, combat.grenadeModel, combat.strikeAction), (3, 'g.glb', 'bash'));
       expect(combat.items, ['fists', 'pistol']);
       expect(combat.reserve, 7);
       expect(roundTrip(FirstPersonInteractorComponent(reach: 3)).reach, 3);
       expect(roundTrip(Interactable3DComponent(prompt: 'Press', once: true)).once, isTrue);
       expect(roundTrip(Door3DComponent(locked: true)).locked, isTrue);
       expect(roundTrip(Grabbable3DComponent(prompt: 'Lift')).prompt, 'Lift');
-      expect(roundTrip(ItemPickup3DComponent(item: '', ammo: 9)).ammo, 9);
+      final pickup = roundTrip(ItemPickup3DComponent(item: '', ammo: 9, grenades: 2, syringes: 3, jamChance: 0.05));
+      expect((pickup.ammo, pickup.grenades, pickup.syringes, pickup.jamChance), (9, 2, 3, 0.05));
+      expect(roundTrip(Grenade3DComponent(fuse: 0, radius: 7)).radius, 7);
       expect(roundTrip(Ladder3DComponent(facing: -1.5)).facing, -1.5);
       expect(roundTrip(Surface3DComponent(surface: 'metal')).surface, 'metal');
       final health = roundTrip(Health3DComponent(max: 80, regenRate: 5));
@@ -119,8 +124,31 @@ void main() {
   });
 
   group('the arsenal', () {
-    test('the kit knows its fists and its pistol', () {
+    test('every act takes effect and frees the hands within its clip, its cues in order', () {
+      for (final w in FirstPersonWeapons.all.values) {
+        final acts = [
+          w.draw, w.ready, w.holster, w.reload, w.reloadEmpty, w.loadStart, w.loadShell, w.loadEnd, w.check, w.inspect,
+          w.modeSwitch, w.suppress, w.unsuppress, w.bipodDown, w.bipodUp, ...w.clear, ...w.strikes, //
+        ].nonNulls;
+        for (final a in [...acts, FirstPersonWeapons.throwGrenade, FirstPersonWeapons.useSyringe]) {
+          expect(a.at, lessThanOrEqualTo(a.free), reason: a.clip);
+          expect(a.free, lessThanOrEqualTo(a.seconds), reason: a.clip);
+          var last = 0.0;
+          for (final (t, _) in a.cues) {
+            expect(t, inInclusiveRange(last, a.length), reason: a.clip);
+            last = t;
+          }
+        }
+      }
+      final twice = FirstPersonWeapon.pistol.reload!.taking(0.95);
+      expect(twice.speed, closeTo(2, 1e-9));
+      expect(twice.at, closeTo(FirstPersonWeapon.pistol.reload!.at / 2, 1e-9));
+    });
+
+    test('the kit knows its fists and its guns', () {
       expect(FirstPersonWeapons.of('pistol').magazine, 12);
+      expect(FirstPersonWeapons.of('rifle').magazine, 30);
+      expect(FirstPersonWeapons.of('shotgun').loadsShells, isTrue);
       expect(FirstPersonWeapons.of('nothing'), FirstPersonWeapon.fists);
       expect(FirstPersonWeapon.fists.canAim, isFalse);
       expect(FirstPersonWeapon.pistol.canAim, isTrue);

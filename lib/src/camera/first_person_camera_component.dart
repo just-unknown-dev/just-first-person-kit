@@ -98,6 +98,11 @@ class FirstPersonCameraComponent extends Component {
   /// Pitch and yaw added to the view for now (a shot's kick), radians.
   double pitchOffset = 0, yawOffset = 0;
 
+  /// The view turned with what the hands do, as their clips have it — a
+  /// glance at a magazine, a shove at a door — radians: pitch up, yaw
+  /// right, roll right (the hands' system sets it).
+  double clipPitch = 0, clipYaw = 0, clipRoll = 0;
+
   /// The field of view, times this, plus [fovAdd] radians.
   double fovScale = 1, fovAdd = 0;
 

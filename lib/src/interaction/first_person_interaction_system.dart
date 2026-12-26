@@ -5,6 +5,7 @@ import 'package:just_game_engine/just_game_engine_3d.dart';
 
 import '../camera/first_person_view.dart';
 import '../combat/first_person_combat_component.dart';
+import '../combat/first_person_combat_system.dart';
 import '../combat/first_person_weapon.dart';
 import 'interaction_components.dart';
 
@@ -55,9 +56,44 @@ class FirstPersonInteractionSystem extends System {
       r
         ..focus = target
         ..prompt = target == null ? '' : _promptOf(target, r);
+      final reaching = r.reaching;
+      if (reaching != null) {
+        // The hand is on its way.
+        r.reachTime -= deltaTime;
+        if (r.reachTime > 0) continue;
+        r.reaching = null;
+        if (reaching.isAlive) _use(player, r, reaching);
+        continue;
+      }
       if (target == null || !input.wasPressed(r.interactAction)) continue;
-      _use(player, r, target);
+      final kind = _kindOf(target, r);
+      if (kind == null) continue;
+      r
+        ..useKind = kind
+        ..uses += 1;
+      // A thing to carry is taken at once: both hands close on it.
+      if (r.touchTime <= 0 || target.hasComponent<Grabbable3DComponent>()) {
+        _use(player, r, target);
+      } else {
+        r
+          ..reaching = target
+          ..reachTime = r.touchTime;
+      }
     }
+  }
+
+  /// How a hand uses [e], or null when it cannot (a locked door, a thing too
+  /// heavy).
+  FirstPersonUse? _kindOf(Entity e, FirstPersonInteractorComponent r) {
+    final door = e.getComponent<Door3DComponent>();
+    if (door != null) return door.locked ? null : FirstPersonUse.push;
+    if (e.hasComponent<ItemPickup3DComponent>()) return FirstPersonUse.take;
+    if (e.hasComponent<Grabbable3DComponent>()) {
+      final rigid = e.getComponent<RigidBody3DComponent>();
+      if (rigid == null) return null;
+      return rigid.bodyType == Body3DType.dynamic && rigid.mass <= r.maxHoldMass ? FirstPersonUse.take : null;
+    }
+    return FirstPersonUse.press;
   }
 
   /// The entity [e] or its parent that can be used, or null.
@@ -81,7 +117,10 @@ class FirstPersonInteractionSystem extends System {
     final pickup = e.getComponent<ItemPickup3DComponent>();
     if (pickup != null) {
       if (pickup.prompt.isNotEmpty) return pickup.prompt;
-      return pickup.item.isEmpty ? 'Take ammo' : 'Take ${FirstPersonWeapons.of(pickup.item).name}';
+      if (pickup.item.isNotEmpty) return 'Take ${FirstPersonWeapons.of(pickup.item).name}';
+      if (pickup.ammo > 0) return 'Take ammo';
+      if (pickup.grenades > 0) return pickup.grenades > 1 ? 'Take grenades' : 'Take grenade';
+      return pickup.syringes > 1 ? 'Take syringes' : 'Take syringe';
     }
     final grab = e.getComponent<Grabbable3DComponent>();
     if (grab != null) {
@@ -95,7 +134,6 @@ class FirstPersonInteractionSystem extends System {
     final door = target.getComponent<Door3DComponent>();
     if (door != null) {
       if (door.locked) return;
-      r.uses++;
       final t = target.getComponent<TransformComponent>()!;
       door.closedYaw ??= t.eulerY;
       if (!door.open) {
@@ -113,22 +151,20 @@ class FirstPersonInteractionSystem extends System {
     }
     final pickup = target.getComponent<ItemPickup3DComponent>();
     if (pickup != null) {
-      r.uses++;
       final combat = player.getComponent<FirstPersonCombatComponent>();
       if (combat != null) {
         if (pickup.item.isNotEmpty && !combat.items.contains(pickup.item)) {
           combat.items = [...combat.items, pickup.item];
           final weapon = FirstPersonWeapons.of(pickup.item);
           if (weapon.magazine > 0) combat.loaded[weapon.id] = weapon.magazine;
+          if (pickup.jamChance > 0) combat.wear[weapon.id] = pickup.jamChance;
           // Into the hands at once.
-          if (combat.state == FirstPersonCombatState.ready) {
-            combat
-              ..next = combat.items.length - 1
-              ..state = FirstPersonCombatState.holstering
-              ..stateTime = 0.25;
-          }
+          world.getSystem<FirstPersonCombatSystem>()?.switchTo(player, combat.items.length - 1);
         }
-        combat.reserve += pickup.ammo;
+        combat
+          ..reserve += pickup.ammo
+          ..grenades += pickup.grenades
+          ..syringes += pickup.syringes;
       }
       world.events.fire(ItemTaken3DEvent(player, pickup.item, pickup.ammo));
       world.destroyEntity(target);
@@ -138,9 +174,7 @@ class FirstPersonInteractionSystem extends System {
     final rigid = target.getComponent<RigidBody3DComponent>();
     if (grab != null && rigid != null) {
       if (rigid.bodyType != Body3DType.dynamic || rigid.mass > r.maxHoldMass) return;
-      r
-        ..holding = target
-        ..uses += 1;
+      r.holding = target;
       grab.held = true;
       rigid
         ..gravityScaleOverride = 0
@@ -150,7 +184,6 @@ class FirstPersonInteractionSystem extends System {
     }
     final use = target.getComponent<Interactable3DComponent>();
     if (use != null && use.enabled) {
-      r.uses++;
       if (use.once) use.enabled = false;
       world.events.fire(Interacted3DEvent(player, target));
     }

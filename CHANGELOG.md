@@ -1,3 +1,16 @@
+## Unreleased
+
+- Two more sample weapons, `FirstPersonWeapon.rifle` (thirty rounds, automatic or a shot a press: `FirstPersonFireMode`, `fireMode`) and `FirstPersonWeapon.shotgun` (nine pellets, told as one hit an entity; six shells loaded one at a time, which firing stops). The weapons' clips are in the first-person template's `fp_arms.glb`.
+- `FirstPersonAct`: everything the hands do once — drawing, holstering, each kind of reload, clearing a jam, a blow — says when it takes effect (`at`), when the hands are free (`free`) and what is heard on the way (`cues`, told by the new `WeaponCue3DEvent`). The rules run on these times, not on the clips, so they hold without a model. `FirstPersonWeapon.reloadTime` now comes from its acts, and `automatic` gave way to `modes`.
+- Reloading with a round in the chamber is shorter than from empty. The first time out a gun is made ready (a round chambered), after that just drawn.
+- Jams: `FirstPersonWeapon.jamChance` (0 by default), or a worn gun picked up (`ItemPickup3DComponent.jamChance`); reload clears one and the stuck round is lost.
+- Blows with the gun, or the free hand with a pistol (`strike`); looking the gun over (`inspect`), at its rounds (`checkRounds`; `sinceCheck` for a HUD); fitting a suppressor (`attach`; `WeaponFired3DEvent.suppressed`) and folding a bipod down where there is something under the gun to rest it on (`steady`, `canSteady`), for less recoil.
+- Grenades (`grenade`; `Grenade3DComponent`, `Exploded3DEvent`), hurting what no wall shields and pushing bodies away; with a fuse of 0 the same component is an explosive barrel. Syringes (`heal`) heal once they are in. Both are taken as pickups.
+- The free hand reaches out to what is used: pressed, pushed or taken (`FirstPersonUse`), over whatever the other hand holds; the thing gives after `FirstPersonInteractorComponent.touchTime` (0.24 s; 0 for at once, as before).
+- `FirstPersonViewmodelComponent`: a walk clip in step with the feet, a fidget after `fidgetAfter` seconds at rest, springs for jumping, crouching, stopping and strafing, parts of the gun held back on an empty magazine (`HeldItem3DModifier`), and the clips' own turns of the view (`cameraMotion`, off with the head bob).
+- Prefabs: rifle, shotgun, grenades, syringe, explosive barrel.
+- The new actions, read only where a game's controls have them: `strike`, `grenade`, `heal`, `fireMode`, `attach`, `steady`, `checkRounds`, `inspect`, `slot4`.
+
 ## 0.1.0-beta.1
 
 First release.

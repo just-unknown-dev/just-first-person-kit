@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:just_editor_core/just_editor_core.dart';
 import 'package:just_game_engine/just_game_engine.dart';
@@ -19,6 +21,11 @@ final class FirstPersonModels {
     this.ladder = 'assets/models/ladder.glb',
     this.button = 'assets/models/button.glb',
     this.pistol = 'assets/models/pistol.glb',
+    this.rifle = 'assets/models/rifle.glb',
+    this.shotgun = 'assets/models/shotgun.glb',
+    this.grenade = 'assets/models/grenade.glb',
+    this.syringe = 'assets/models/syringe.glb',
+    this.barrel = 'assets/models/barrel.glb',
     this.ammo = 'assets/models/ammo.glb',
     this.dummy = 'assets/models/player.glb',
     this.target = 'assets/models/target.glb',
@@ -37,8 +44,14 @@ final class FirstPersonModels {
   /// A switch on a plate about its origin.
   final String button;
 
-  /// The pistol, lying about its origin.
-  final String pistol;
+  /// The guns, upright, their origin in the grip.
+  final String pistol, rifle, shotgun;
+
+  /// A hand grenade and a syringe, upright about their origin.
+  final String grenade, syringe;
+
+  /// A barrel 0.9 m tall, 0.6 m across, about its origin.
+  final String barrel;
 
   /// A box of rounds about its origin.
   final String ammo;
@@ -95,6 +108,43 @@ abstract final class FirstPersonPrefabs {
       RigidBody3DComponent(bodyType: Body3DType.static),
       ItemPickup3DComponent(item: 'pistol', ammo: 24),
     ]),
+    _prefab('fp_rifle', 'Rifle Pickup', Icons.gps_fixed, 'The sample rifle and 60 rounds, to take.', (at) => [
+      TransformComponent(position: at.position + at.normal * 0.04)..setEuler(0, 0, math.pi / 2),
+      ModelComponent(model: models.rifle),
+      Collider3DComponent(size: Vector3(0.2, 0.34, 0.86)),
+      RigidBody3DComponent(bodyType: Body3DType.static),
+      ItemPickup3DComponent(item: 'rifle', ammo: 60),
+    ]),
+    _prefab('fp_shotgun', 'Shotgun Pickup', Icons.gps_fixed, 'The sample shotgun and 12 shells, to take.', (at) => [
+      TransformComponent(position: at.position + at.normal * 0.05)..setEuler(0, 0, math.pi / 2),
+      ModelComponent(model: models.shotgun),
+      Collider3DComponent(size: Vector3(0.2, 0.24, 0.88)),
+      RigidBody3DComponent(bodyType: Body3DType.static),
+      ItemPickup3DComponent(item: 'shotgun', ammo: 12),
+    ]),
+    _prefab('fp_grenade', 'Grenades', Icons.brightness_high, 'Two hand grenades, to take.', (at) => [
+      TransformComponent(position: at.position + at.normal * 0.045),
+      ModelComponent(model: models.grenade),
+      Collider3DComponent(size: Vector3(0.2, 0.2, 0.2)),
+      RigidBody3DComponent(bodyType: Body3DType.static),
+      ItemPickup3DComponent(item: '', grenades: 2),
+    ]),
+    _prefab('fp_syringe', 'Syringe', Icons.vaccines_outlined, 'A syringe that heals, to take.', (at) => [
+      TransformComponent(position: at.position + at.normal * 0.02)..setEuler(math.pi / 2, 0, 0),
+      ModelComponent(model: models.syringe),
+      Collider3DComponent(size: Vector3(0.2, 0.2, 0.2)),
+      RigidBody3DComponent(bodyType: Body3DType.static),
+      ItemPickup3DComponent(item: '', syringes: 1),
+    ]),
+    _prefab('fp_barrel', 'Explosive Barrel', Icons.local_fire_department_outlined, 'Blows up when it is shot to pieces.', (at) => [
+      TransformComponent(position: at.position + at.normal * 0.45),
+      ModelComponent(model: models.barrel),
+      Collider3DComponent(shape: Collider3DShape.cylinder, radius: 0.3, height: 0.9),
+      RigidBody3DComponent(mass: 40),
+      Health3DComponent(max: 50),
+      Grenade3DComponent(fuse: 0),
+      Surface3DComponent(surface: 'metal'),
+    ]),
     _prefab('fp_ammo', 'Ammo', Icons.all_inbox, '24 rounds, to take.', (at) => [
       TransformComponent(position: at.position + at.normal * 0.1),
       ModelComponent(model: models.ammo),
@@ -144,8 +194,9 @@ abstract final class FirstPersonPrefabs {
 
 /// The first-person kit in the editor: a Level Designer kit for 3-D scenes
 /// ("First Person" in its switch) whose pieces — crates, doors, ladders,
-/// switches, pickups, targets, sparring dummies — are placed on the surface
-/// under the pointer, and an icon for each of its parts in the scene tree.
+/// switches, guns and other pickups, barrels, targets, sparring dummies — are
+/// placed on the surface under the pointer, and an icon for each of its
+/// parts in the scene tree.
 ///
 /// Design-time only; see `package:just_first_person_kit/editor.dart`.
 class FirstPersonModule extends EditorModule {
@@ -182,6 +233,7 @@ class FirstPersonModule extends EditorModule {
         if (e.hasComponent<FirstPersonBodyComponent>()) return Icons.person_outline;
         if (e.hasComponent<Door3DComponent>()) return Icons.door_front_door_outlined;
         if (e.hasComponent<Ladder3DComponent>()) return Icons.stairs_outlined;
+        if (e.hasComponent<Grenade3DComponent>()) return Icons.local_fire_department_outlined;
         if (e.hasComponent<ItemPickup3DComponent>()) return Icons.inventory_2_outlined;
         if (e.hasComponent<Grabbable3DComponent>()) return Icons.pan_tool_outlined;
         if (e.hasComponent<Interactable3DComponent>()) return Icons.radio_button_checked;

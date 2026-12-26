@@ -11,6 +11,7 @@ class FirstPersonInteractorComponent extends Component {
     this.holdDistance = 1.5,
     this.maxHoldMass = 40,
     this.throwSpeed = 11,
+    this.touchTime = 0.24,
     this.interactAction = 'interact',
     this.throwAction = 'fire',
   });
@@ -26,6 +27,10 @@ class FirstPersonInteractorComponent extends Component {
 
   /// How fast it throws, m/s (a heavy thing slower).
   double throwSpeed;
+
+  /// Seconds from the press until the hand is there and a door opens, a
+  /// pickup is taken, a switch goes; 0 does it at once.
+  double touchTime;
 
   /// The button that uses, takes, opens, picks up and puts down.
   String interactAction;
@@ -45,8 +50,17 @@ class FirstPersonInteractorComponent extends Component {
   Entity? holding;
 
   /// Times it has used something: the hands reach out each time it
-  /// changes.
+  /// changes, as [useKind] says.
   int uses = 0;
+
+  /// How it last used something.
+  FirstPersonUse useKind = FirstPersonUse.press;
+
+  /// What its hand is on the way to, or null.
+  Entity? reaching;
+
+  /// Seconds until the hand is there.
+  double reachTime = 0;
 
   /// Times it has thrown something.
   int throws = 0;
@@ -54,6 +68,18 @@ class FirstPersonInteractorComponent extends Component {
   /// Whether this step's press of `fire` threw something: the weapon in
   /// its hands leaves it alone.
   bool usedFire = false;
+}
+
+/// How a hand uses something.
+enum FirstPersonUse {
+  /// Pressed: a switch.
+  press,
+
+  /// Pushed: a door.
+  push,
+
+  /// Taken: a pickup, a thing to carry.
+  take,
 }
 
 /// Something a player can use: looked at within reach, [prompt] shows, and
@@ -126,16 +152,33 @@ class Grabbable3DComponent extends Component {
 }
 
 /// An item lying in the world: `interact` gives the player [item] (a
-/// weapon's id) and [ammo] spare rounds, and it is gone.
+/// weapon's id), [ammo] spare rounds, [grenades] and [syringes], and it is
+/// gone.
 class ItemPickup3DComponent extends Component {
   /// A pickup of [item] and [ammo].
-  ItemPickup3DComponent({this.item = 'pistol', this.ammo = 24, this.prompt = ''});
+  ItemPickup3DComponent({
+    this.item = 'pistol',
+    this.ammo = 24,
+    this.grenades = 0,
+    this.syringes = 0,
+    this.jamChance = 0,
+    this.prompt = '',
+  });
 
   /// The weapon it gives ('' for ammunition alone).
   String item;
 
   /// Spare rounds it gives.
   int ammo;
+
+  /// Grenades it gives.
+  int grenades;
+
+  /// Syringes it gives.
+  int syringes;
+
+  /// How likely the gun is to jam at a shot, 0–1: a worn one.
+  double jamChance;
 
   /// What taking it says ('' for "Take" and its name).
   String prompt;

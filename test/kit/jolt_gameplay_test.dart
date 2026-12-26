@@ -1,7 +1,9 @@
 // The kit on Jolt: a first-person player walking, sprinting, crouching,
 // sliding, jumping, climbing onto a ledge, vaulting a low wall, climbing a
 // ladder and leaning into a wall; opening a door, taking the pistol,
-// carrying and throwing a crate; punching and shooting; falling too far;
+// carrying and throwing a crate; punching and shooting, every way a gun is
+// loaded, cleared, fitted and struck with, grenades and syringes; falling
+// too far;
 // dying and being put back — with the real physics.
 import 'dart:math' as math;
 
@@ -235,12 +237,20 @@ void main() {
         TransformComponent(position: Vector3(0, -1.2, 1.2)),
         Collider3DComponent(size: Vector3(0.3, 0.3, 0.3)),
         RigidBody3DComponent(bodyType: Body3DType.static),
-        ItemPickup3DComponent(item: 'pistol', ammo: 24),
+        ItemPickup3DComponent(item: 'pistol', ammo: 24, grenades: 2, syringes: 1, jamChance: 0.1),
       ], name: 'Pistol');
       run(2, pitch: -0.3);
-      input.pressed.add('interact');
-      run(60, pitch: -0.3);
       final c = player.getComponent<FirstPersonCombatComponent>()!;
+      final r = player.getComponent<FirstPersonInteractorComponent>()!;
+      input.pressed.add('interact');
+      run(1, pitch: -0.3);
+      expect(r.uses, 1, reason: 'the hand reaches at once');
+      expect(r.useKind, FirstPersonUse.take);
+      expect(c.items, ['fists'], reason: 'and is not there yet');
+      run(60, pitch: -0.3);
+      expect(c.grenades, 2);
+      expect(c.syringes, 1);
+      expect(c.wear['pistol'], 0.1);
       expect(c.items, ['fists', 'pistol']);
       expect(c.weapon.id, 'pistol');
       expect(c.rounds, 12);
@@ -314,10 +324,276 @@ void main() {
       expect(fired, 12);
       expect(c.dryFires, 1);
       expect(c.state, FirstPersonCombatState.reloading, reason: 'an empty click reloads');
-      run((FirstPersonWeapon.pistol.reloadTime / _dt).ceil() + 2);
+      expect(c.act, FirstPersonWeapon.pistol.reloadEmpty);
+      run((FirstPersonWeapon.pistol.reloadEmpty!.free / _dt).ceil() + 2);
       expect(c.rounds, 5);
       expect(c.reserve, 0);
       expect(hurt, greaterThan(0), reason: 'the shots hit it');
+    }, skip: skip);
+
+    /// The player holding [id], drawn and ready.
+    FirstPersonCombatComponent hold(String id, {int reserve = 60}) {
+      final c = player.getComponent<FirstPersonCombatComponent>()!
+        ..items = ['fists', id]
+        ..current = 1
+        ..reserve = reserve;
+      run(40);
+      expect(c.state, FirstPersonCombatState.ready);
+      return c;
+    }
+
+    void press(String action, {int then = 1, double pitch = 0}) {
+      input.pressed.add(action);
+      run(then, pitch: pitch);
+    }
+
+    int framesOf(double seconds) => (seconds / _dt).ceil() + 2;
+
+    /// What the arsenal tells the game, as it happens.
+    List<String> told() {
+      final what = <String>[];
+      world.events.on<WeaponHandled3DEvent>((e) => what.add(e.what));
+      return what;
+    }
+
+    test('the first time out a gun is made ready, after that just drawn', () {
+      final c = player.getComponent<FirstPersonCombatComponent>()!..items = ['fists', 'rifle'];
+      final cues = <String>[];
+      world.events.on<WeaponCue3DEvent>((e) => cues.add(e.cue));
+      press('slot2', then: framesOf(FirstPersonWeapon.fists.holster!.free));
+      expect(c.act, FirstPersonWeapon.rifle.ready);
+      run(framesOf(FirstPersonWeapon.rifle.ready!.free));
+      expect(c.state, FirstPersonCombatState.ready);
+      expect(cues, ['draw', 'boltBack', 'boltHome'], reason: 'heard as the hands do it');
+      press('slot1', then: 60);
+      press('slot2', then: framesOf(FirstPersonWeapon.fists.holster!.free));
+      expect(c.act, FirstPersonWeapon.rifle.draw);
+    }, skip: skip);
+
+    test('the rifle fires while held, at its rate, or once a press', () {
+      final c = hold('rifle');
+      var fired = 0;
+      world.events.on<WeaponFired3DEvent>((_) => fired++);
+      input.setDown('fire', true);
+      run(60);
+      input.setDown('fire', false);
+      expect(fired, inInclusiveRange(10, 11), reason: 'ten and a half a second');
+      expect(c.rounds, 30 - fired);
+      expect(c.mode, FirstPersonFireMode.automatic);
+      press('fireMode', then: framesOf(FirstPersonWeapon.rifle.modeSwitch!.free));
+      expect(c.mode, FirstPersonFireMode.single);
+      fired = 0;
+      input
+        ..setDown('fire', true)
+        ..pressed.add('fire');
+      run(60);
+      expect(fired, 1);
+    }, skip: skip);
+
+    test('a round left in the chamber, the reload is shorter; the rounds are in before it ends', () {
+      final c = hold('rifle');
+      c.loaded['rifle'] = 4;
+      press('reload');
+      expect(c.act, FirstPersonWeapon.rifle.reload);
+      run(framesOf(FirstPersonWeapon.rifle.reload!.at));
+      expect(c.rounds, 30);
+      expect(c.reserve, 60 - 26);
+      expect(c.state, FirstPersonCombatState.reloading, reason: 'the hand is not back yet');
+      run(framesOf(FirstPersonWeapon.rifle.reload!.free - FirstPersonWeapon.rifle.reload!.at));
+      expect(c.state, FirstPersonCombatState.ready);
+    }, skip: skip);
+
+    test('climbing breaks a reload off: no rounds until it is done again', () {
+      final c = hold('rifle');
+      c.loaded['rifle'] = 4;
+      box('Ledge', Vector3(0, -0.7, 2.0), Vector3(3, 1.4, 2));
+      input.setVector('move', const Offset(0, -1));
+      run(20);
+      press('reload', then: 5);
+      press('jump', then: 5);
+      expect(control().move, FirstPersonMove.mantling);
+      expect(c.doing, FirstPersonDoing.nothing);
+      run(120);
+      expect(c.rounds, 4);
+    }, skip: skip);
+
+    test('the shotgun: nine pellets a shot, told once; shells one at a time, until it fires', () {
+      final c = hold('shotgun', reserve: 20);
+      final d = dummy(z: 3);
+      d.getComponent<Health3DComponent>()!.max = 500;
+      d.getComponent<Health3DComponent>()!.current = 500;
+      final harm = <double>[];
+      world.events.on<Damaged3DEvent>((e) => harm.add(e.amount));
+      WeaponFired3DEvent? shot;
+      world.events.on<WeaponFired3DEvent>((e) => shot = e);
+      press('fire', then: 30);
+      expect(harm, hasLength(1), reason: 'one blow, however many pellets');
+      expect(harm.single, greaterThan(FirstPersonWeapon.shotgun.damage * 4));
+      expect(shot!.hits.length, greaterThan(4));
+      expect(c.rounds, 5);
+      c.loaded['shotgun'] = 1;
+      press('reload', then: framesOf(FirstPersonWeapon.shotgun.loadStart!.free + FirstPersonWeapon.shotgun.loadShell!.length * 1.8));
+      expect(c.rounds, 3, reason: 'two shells in');
+      expect(c.reserve, 18);
+      press('fire', then: framesOf(FirstPersonWeapon.shotgun.loadShell!.length + FirstPersonWeapon.shotgun.loadEnd!.free));
+      expect(c.state, FirstPersonCombatState.ready, reason: 'the press stopped the loading');
+      expect(c.rounds, lessThan(5));
+      // From empty: one straight into the chamber, then the rest.
+      c.loaded['shotgun'] = 0;
+      press('reload');
+      expect(c.act, FirstPersonWeapon.shotgun.reloadEmpty);
+      run(60 * 8);
+      expect(c.rounds, 6);
+      expect(c.state, FirstPersonCombatState.ready);
+    }, skip: skip);
+
+    test('a worn gun jams, clicks, and is cleared with reload: the stuck round is lost', () {
+      final c = hold('rifle');
+      c.wear['rifle'] = 1;
+      final what = told();
+      press('fire', then: 10);
+      input.setDown('fire', false);
+      expect(c.isJammed, isTrue);
+      final left = c.rounds;
+      press('fire', then: 5);
+      expect(what, contains('jammed'));
+      expect(c.rounds, left);
+      c.jams['rifle'] = 1; // a stubborn one
+      press('reload');
+      expect(c.act, FirstPersonWeapon.rifle.clear[1]);
+      run(framesOf(FirstPersonWeapon.rifle.clear[1].free));
+      expect(c.isJammed, isFalse);
+      expect(c.rounds, left - 1);
+      expect(what, contains('cleared'));
+    }, skip: skip);
+
+    test('a blow with the gun, each its own way in turn; with a pistol, the free hand', () {
+      final c = hold('rifle');
+      final d = dummy();
+      d.getComponent<Health3DComponent>()!.current = 1000;
+      final struck = <Struck3DEvent>[];
+      world.events.on<Struck3DEvent>(struck.add);
+      for (var i = 0; i < 3; i++) {
+        press('strike');
+        expect(c.act, FirstPersonWeapon.rifle.strikes[i]);
+        run(framesOf(FirstPersonWeapon.rifle.strikes[i].free));
+      }
+      expect(struck, hasLength(3));
+      expect(struck.every((e) => e.hit != null), isTrue);
+      expect(d.getComponent<Health3DComponent>()!.current, 1000 - 3 * FirstPersonWeapon.rifle.strikeDamage);
+      expect(FirstPersonWeapon.pistol.strikes.single.left, isTrue);
+    }, skip: skip);
+
+    test('a grenade flies, goes off, and hurts what no wall shields', () {
+      final c = player.getComponent<FirstPersonCombatComponent>()!
+        ..grenades = 1
+        ..grenadeFuse = 1.2;
+      final near = dummy(z: 9);
+      box('Wall', Vector3(3, -1.5, 9), Vector3(0.3, 3, 4));
+      final behind = world.createEntityWithComponents([
+        TransformComponent(position: Vector3(4.2, -0.9, 9)),
+        Collider3DComponent(shape: Collider3DShape.capsule, radius: 0.3, height: 1.8),
+        RigidBody3DComponent(bodyType: Body3DType.kinematic),
+        Health3DComponent(max: 60),
+      ], name: 'Behind');
+      final crate = world.createEntityWithComponents([
+        TransformComponent(position: Vector3(-1.5, -0.3, 9)),
+        Collider3DComponent(size: Vector3(0.6, 0.6, 0.6)),
+        RigidBody3DComponent(mass: 8),
+      ], name: 'Crate');
+      run(20);
+      Exploded3DEvent? bang;
+      world.events.on<Exploded3DEvent>((e) => bang = e);
+      press('grenade', then: framesOf(FirstPersonWeapons.throwGrenade.at));
+      expect(c.grenades, 0);
+      final grenade = world.findEntityByName('Grenade')!;
+      expect(grenade.getComponent<RigidBody3DComponent>()!.linearVelocity.z, greaterThan(8));
+      run(framesOf(1.2));
+      expect(bang, isNotNull);
+      expect(bang!.source, player);
+      expect(near.getComponent<Health3DComponent>()!.current, lessThan(60));
+      expect(behind.getComponent<Health3DComponent>()!.current, 60, reason: 'the wall took it');
+      expect(crate.getComponent<RigidBody3DComponent>()!.linearVelocity.length, greaterThan(1));
+      press('grenade', then: 5);
+      expect(c.doing, FirstPersonDoing.nothing, reason: 'none left');
+    }, skip: skip);
+
+    test('a barrel goes off when shot to nothing, and never by itself', () {
+      hold('pistol');
+      world.createEntityWithComponents([
+        TransformComponent(position: Vector3(0, -1.5, 8)),
+        Collider3DComponent(size: Vector3(0.8, 0.8, 0.8)),
+        RigidBody3DComponent(bodyType: Body3DType.static),
+        Health3DComponent(max: 30),
+        Grenade3DComponent(fuse: 0),
+      ], name: 'Barrel');
+      var bangs = 0;
+      world.events.on<Exploded3DEvent>((_) => bangs++);
+      run(200);
+      expect(bangs, 0);
+      press('fire', then: 5);
+      expect(bangs, 1);
+      expect(world.findEntityByName('Barrel'), isNull);
+    }, skip: skip);
+
+    test('a syringe heals, once it is in, and only the hurt', () {
+      final c = player.getComponent<FirstPersonCombatComponent>()!..syringes = 2;
+      final h = player.getComponent<Health3DComponent>()!;
+      press('heal', then: 5);
+      expect(c.doing, FirstPersonDoing.nothing, reason: 'whole');
+      h.current = 30;
+      press('heal', then: 30);
+      expect(h.current, 30);
+      run(framesOf(FirstPersonWeapons.useSyringe.at));
+      expect(h.current, 30 + c.healAmount);
+      expect(c.syringes, 1);
+    }, skip: skip);
+
+    test('a suppressor goes on and off, and its shots say so', () {
+      final c = hold('rifle');
+      final quiet = <bool>[];
+      world.events.on<WeaponFired3DEvent>((e) => quiet.add(e.suppressed));
+      press('attach', then: framesOf(FirstPersonWeapon.rifle.suppress!.free));
+      expect(c.isSuppressed, isTrue);
+      input.setDown('fire', true);
+      run(1);
+      input.setDown('fire', false);
+      run(20);
+      press('attach', then: framesOf(FirstPersonWeapon.rifle.unsuppress!.free));
+      expect(c.isSuppressed, isFalse);
+      expect(quiet, [true]);
+    }, skip: skip);
+
+    test('the bipod wants something under it, and folds when the player walks off', () {
+      final c = hold('rifle');
+      press('steady', then: 5);
+      expect(c.canSteady, isFalse);
+      expect(c.doing, FirstPersonDoing.nothing, reason: 'nothing to rest it on');
+      box('Bench', Vector3(0, -0.6, 0.7), Vector3(2, 1.2, 0.5));
+      run(5);
+      expect(c.canSteady, isTrue);
+      press('steady', then: framesOf(FirstPersonWeapon.rifle.bipodDown!.free));
+      expect(c.steadied, isTrue);
+      input.setVector('move', const Offset(0, 1));
+      run(framesOf(FirstPersonWeapon.rifle.bipodUp!.free) + 10);
+      expect(c.steadied, isFalse);
+    }, skip: skip);
+
+    test('looking at the gun gives way to using it', () {
+      final c = hold('rifle');
+      press('inspect', then: 20);
+      expect(c.doing, FirstPersonDoing.inspect);
+      input.setDown('aim', true);
+      run(3);
+      expect(c.doing, FirstPersonDoing.nothing);
+      expect(c.aim, greaterThan(0));
+      input.setDown('aim', false);
+      press('checkRounds', then: framesOf(FirstPersonWeapon.rifle.check!.at));
+      expect(c.sinceCheck, lessThan(0.2));
+      input.setDown('fire', true);
+      run(3);
+      input.setDown('fire', false);
+      expect(c.shots, greaterThan(0));
     }, skip: skip);
 
     test('a beaten dummy goes down and gets up again', () {
