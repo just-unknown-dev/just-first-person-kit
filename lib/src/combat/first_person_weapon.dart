@@ -63,6 +63,7 @@ final class FirstPersonWeapon {
     this.idle = '',
     this.walk = '',
     this.sprint = '',
+    this.sprintInBothHands = false,
     this.fidget = '',
     this.aim = '',
     this.fire = const [],
@@ -189,6 +190,11 @@ final class FirstPersonWeapon {
   /// The hands' clips that go on: at rest, walking (a loop of two steps),
   /// sprinting, a fidget now and then, aimed.
   final String idle, walk, sprint, fidget, aim;
+
+  /// Whether [sprint] carries it in both hands, across the body. It is then
+  /// held as in [walk] while the left hand is at something else (a syringe,
+  /// a grenade, a door), or that hand would go through it.
+  final bool sprintInBothHands;
 
   /// The hands' clips for a shot; melee blows take each in turn.
   final List<String> fire;
@@ -388,6 +394,7 @@ final class FirstPersonWeapon {
     idle: 'shotgun_idle',
     walk: 'shotgun_walk',
     sprint: 'shotgun_sprint',
+    sprintInBothHands: true,
     fidget: 'shotgun_fidget',
     aim: 'shotgun_aim',
     fire: ['shotgun_fire'],

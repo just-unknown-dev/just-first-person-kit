@@ -431,7 +431,10 @@ class FirstPersonViewmodelSystem extends System implements PerFrame {
     }
 
     final aiming = combat.aim > 0.5 && weapon.canAim;
-    final running = controller.isSprinting && weapon.sprint.isNotEmpty;
+    // Run with across the body, a gun is in the way of a left hand that is
+    // at something else.
+    final running =
+        controller.isSprinting && weapon.sprint.isNotEmpty && !(weapon.sprintInBothHands && vm.leftFor > 0);
     final walking =
         weapon.walk.isNotEmpty &&
         controller.isGrounded &&

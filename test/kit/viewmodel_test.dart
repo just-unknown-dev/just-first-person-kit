@@ -103,6 +103,38 @@ void main() {
     expect(anim.layers, isEmpty, reason: 'back on the gun');
   });
 
+  test('sprinting, a gun carried across the body makes way for the left hand', () {
+    void sprintAndHeal() {
+      control
+        ..planarVelocity.setValues(0, 0, 6.8)
+        ..isSprinting = true;
+      combat.syringes = 1;
+      run(30);
+      expect(anim.playingClip, combat.weapon.sprint);
+      world.query([Health3DComponent]).first.getComponent<Health3DComponent>()!.current = 40;
+      input.pressed.add('heal');
+      run(2);
+      expect(anim.layers.single.player.playingClip, 'left_heal');
+    }
+
+    sprintAndHeal();
+    expect(anim.playingClip, 'rifle_sprint', reason: 'the rifle is run with in one hand: out of the way');
+    run(170);
+
+    combat
+      ..items.add('shotgun')
+      ..readied.add('shotgun')
+      ..current = 2;
+    run(5);
+    expect(combat.weapon.id, 'shotgun');
+    sprintAndHeal();
+    expect(anim.playingClip, 'shotgun_walk');
+    run(120);
+    expect(anim.playingClip, 'shotgun_walk', reason: 'until the left hand is back');
+    run(40);
+    expect(anim.playingClip, 'shotgun_sprint');
+  });
+
   test('its clip follows each act, and one broken off goes at once', () {
     combat.loaded['rifle'] = 0;
     run(1);
