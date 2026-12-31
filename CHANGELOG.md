@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0-beta.1
 
 - Two more sample weapons, `FirstPersonWeapon.rifle` (thirty rounds, automatic or a shot a press: `FirstPersonFireMode`, `fireMode`) and `FirstPersonWeapon.shotgun` (nine pellets, told as one hit an entity; six shells loaded one at a time, which firing stops). The weapons' clips are in the first-person template's `fp_arms.glb`.
 - `FirstPersonAct`: everything the hands do once — drawing, holstering, each kind of reload, clearing a jam, a blow — says when it takes effect (`at`), when the hands are free (`free`) and what is heard on the way (`cues`, told by the new `WeaponCue3DEvent`). The rules run on these times, not on the clips, so they hold without a model. `FirstPersonWeapon.reloadTime` now comes from its acts, and `automatic` gave way to `modes`.
